@@ -1,0 +1,34 @@
+definition user {}
+
+definition contract {
+    relation admin: user
+    relation child_team: team
+
+    permission manage = admin
+    permission publish_content = admin
+    permission content_toggler = child_team->toggle_perm
+}
+
+definition team {
+    relation parent_contract: contract
+    relation team_admin: user
+    relation member: user
+
+    relation peek_enabled: user:*
+    relation advice_history_enabled: user:*
+
+    permission toggle_perm = team_admin
+    permission manage = team_admin + parent_contract->admin
+    permission configure_features = parent_contract->admin
+    permission invite = parent_contract->admin
+    permission peek = team_admin & peek_enabled
+    permission view_advice_history = team_admin & advice_history_enabled
+}
+
+definition content {
+    relation published_to: contract
+    relation displayed_in: team
+
+    permission can_toggle = published_to->content_toggler
+    permission view = displayed_in->member
+}

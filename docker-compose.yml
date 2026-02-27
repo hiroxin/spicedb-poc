@@ -1,0 +1,60 @@
+services:
+  db:
+    image: postgres:16
+    environment:
+      POSTGRES_DB: poc
+      POSTGRES_USER: poc
+      POSTGRES_PASSWORD: poc
+    ports:
+      - "5433:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U poc"]
+      interval: 3s
+      timeout: 3s
+      retries: 10
+
+  spicedb:
+    image: authzed/spicedb:v1.38.1
+    command: serve
+    environment:
+      SPICEDB_GRPC_PRESHARED_KEY: "${SPICEDB_PRESHARED_KEY:-insecure-dev-only}"
+      SPICEDB_DATASTORE_ENGINE: memory
+    ports:
+      - "50051:50051"
+      - "8443:8443"
+    healthcheck:
+      test: ["CMD", "grpc_health_probe", "-addr=localhost:50051"]
+      interval: 3s
+      timeout: 3s
+      retries: 10
+      start_period: 5s
+
+  app:
+    build: .
+    command: >
+      sh -c "
+        python manage.py migrate --noinput &&
+        python manage.py runserver 0.0.0.0:8000
+      "
+    volumes:
+      - .:/app
+    ports:
+      - "8000:8000"
+    depends_on:
+      db:
+        condition: service_healthy
+      spicedb:
+        condition: service_started
+    environment:
+      DATABASE_HOST: db
+      DATABASE_PORT: "5432"
+      DATABASE_NAME: poc
+      DATABASE_USER: poc
+      DATABASE_PASSWORD: poc
+      SPICEDB_TARGET: spicedb:50051
+      SPICEDB_TOKEN: "${SPICEDB_PRESHARED_KEY:-insecure-dev-only}"
+
+volumes:
+  pgdata:

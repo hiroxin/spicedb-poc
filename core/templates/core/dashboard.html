@@ -1,0 +1,454 @@
+{% extends "core/base.html" %}
+{% block content %}
+
+<div class="info-bar">
+  <div class="avatar {{ current_user.role }}">{{ current_user.display_name|first }}</div>
+  <div class="details">
+    <h2>{{ current_user.display_name }} <span class="role-badge {{ current_user.role }}">{{ current_user.role_label }}</span></h2>
+    <p>
+      {% if current_user.role == "admin" %}
+      契約管理者 &mdash; コンテンツ公開許可・チーム機能設定が可能
+      {% elif current_user.role == "team_admin" %}
+      「{{ current_team.name }}」のチーム管理者 &mdash; コンテンツ表示設定が可能
+      {% else %}
+      メンバー &mdash; 表示設定されたコンテンツのみ閲覧可能
+      {% endif %}
+    </p>
+  </div>
+</div>
+
+{% if current_user.role == "admin" %}
+<!-- ========== 契約管理者ビュー ========== -->
+<div class="section">
+  <div class="section-title">コンテンツ公開許可 (publish_content)</div>
+  <p style="font-size:13px;color:var(--text-light);margin-bottom:12px;">
+    CheckPermission(contract:{{ admin_contract.id }}, <strong>publish_content</strong>, user:{{ current_user.username }}) で権限を判定しています。<br>
+    公開許可すると content:X#published_to@contract:{{ admin_contract.id }} タプルが書き込まれます。
+  </p>
+  <table>
+    <thead>
+      <tr><th>コンテンツ</th><th>説明</th><th>公開状態</th><th>操作</th></tr>
+    </thead>
+    <tbody>
+      {% for item in admin_content_list %}
+      <tr>
+        <td><strong>{{ item.content.title }}</strong></td>
+        <td style="color:var(--text-light);font-size:13px;">{{ item.content.description }}</td>
+        <td>
+          {% if item.granted %}
+          <span class="status-tag granted">公開許可済み</span>
+          {% else %}
+          <span class="status-tag denied">未許可</span>
+          {% endif %}
+        </td>
+        <td>
+          {% if item.granted %}
+          <form method="post" action="{% url 'ungrant_content' %}" style="display:inline;">
+            {% csrf_token %}
+            <input type="hidden" name="user" value="{{ current_user.username }}">
+            <input type="hidden" name="content_id" value="{{ item.content.id }}">
+            <input type="hidden" name="contract_id" value="{{ admin_contract.id }}">
+            <button type="submit" class="btn btn-danger btn-sm">取り消す</button>
+          </form>
+          {% else %}
+          <form method="post" action="{% url 'grant_content' %}" style="display:inline;">
+            {% csrf_token %}
+            <input type="hidden" name="user" value="{{ current_user.username }}">
+            <input type="hidden" name="content_id" value="{{ item.content.id }}">
+            <input type="hidden" name="contract_id" value="{{ admin_contract.id }}">
+            <button type="submit" class="btn btn-success btn-sm">公開許可する</button>
+          </form>
+          {% endif %}
+        </td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</div>
+
+<div class="section">
+  <div class="section-title">チーム機能設定 (configure_features)</div>
+  <p style="font-size:13px;color:var(--text-light);margin-bottom:12px;">
+    CheckPermission(team:X, <strong>configure_features</strong>, user:{{ current_user.username }}) で権限を判定しています。<br>
+    有効化すると team:X#peek_enabled@user:* / team:X#advice_history_enabled@user:* タプルが書き込まれます。
+  </p>
+  {% for ct in contract_admin_teams %}
+  <div class="card" style="margin-bottom:12px;">
+    <h3>{{ ct.team.name }}</h3>
+    <table style="margin-top:8px;">
+      <thead><tr><th>機能</th><th>状態</th><th>操作</th></tr></thead>
+      <tbody>
+        <tr>
+          <td>Peek (チームメンバーの画面を閲覧)</td>
+          <td>
+            {% if ct.peek_enabled %}
+            <span class="status-tag granted">有効</span>
+            {% else %}
+            <span class="status-tag denied">無効</span>
+            {% endif %}
+          </td>
+          <td>
+            {% if ct.peek_enabled %}
+            <form method="post" action="{% url 'disable_feature' %}" style="display:inline;">
+              {% csrf_token %}
+              <input type="hidden" name="user" value="{{ current_user.username }}">
+              <input type="hidden" name="team_id" value="{{ ct.team.id }}">
+              <input type="hidden" name="feature" value="peek">
+              <button type="submit" class="btn btn-danger btn-sm">無効にする</button>
+            </form>
+            {% else %}
+            <form method="post" action="{% url 'enable_feature' %}" style="display:inline;">
+              {% csrf_token %}
+              <input type="hidden" name="user" value="{{ current_user.username }}">
+              <input type="hidden" name="team_id" value="{{ ct.team.id }}">
+              <input type="hidden" name="feature" value="peek">
+              <button type="submit" class="btn btn-success btn-sm">有効にする</button>
+            </form>
+            {% endif %}
+          </td>
+        </tr>
+        <tr>
+          <td>アドバイス履歴閲覧 (view_advice_history)</td>
+          <td>
+            {% if ct.advice_history_enabled %}
+            <span class="status-tag granted">有効</span>
+            {% else %}
+            <span class="status-tag denied">無効</span>
+            {% endif %}
+          </td>
+          <td>
+            {% if ct.advice_history_enabled %}
+            <form method="post" action="{% url 'disable_feature' %}" style="display:inline;">
+              {% csrf_token %}
+              <input type="hidden" name="user" value="{{ current_user.username }}">
+              <input type="hidden" name="team_id" value="{{ ct.team.id }}">
+              <input type="hidden" name="feature" value="advice_history">
+              <button type="submit" class="btn btn-danger btn-sm">無効にする</button>
+            </form>
+            {% else %}
+            <form method="post" action="{% url 'enable_feature' %}" style="display:inline;">
+              {% csrf_token %}
+              <input type="hidden" name="user" value="{{ current_user.username }}">
+              <input type="hidden" name="team_id" value="{{ ct.team.id }}">
+              <input type="hidden" name="feature" value="advice_history">
+              <button type="submit" class="btn btn-success btn-sm">有効にする</button>
+            </form>
+            {% endif %}
+          </td>
+        </tr>
+      </tbody>
+    </table>
+  </div>
+  {% endfor %}
+</div>
+
+<div class="section">
+  <div class="section-title">チーム表示設定状況</div>
+  <table>
+    <thead><tr><th>チーム</th><th>表示設定済みコンテンツ</th></tr></thead>
+    <tbody>
+      {% for tv in team_visibility_summary %}
+      <tr>
+        <td><strong>{{ tv.team.name }}</strong></td>
+        <td>
+          {% if tv.visible_contents %}
+            {% for vc in tv.visible_contents %}<span class="status-tag visible">{{ vc.title }}</span> {% endfor %}
+          {% else %}
+            <span style="color:var(--muted);font-size:13px;">なし</span>
+          {% endif %}
+        </td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</div>
+
+{% elif current_user.role == "team_admin" %}
+<!-- ========== チーム管理者ビュー ========== -->
+<div class="section">
+  <div class="section-title">チーム機能 (peek / view_advice_history)</div>
+  <p style="font-size:13px;color:var(--text-light);margin-bottom:12px;">
+    CheckPermission(team:X, <strong>peek</strong> / <strong>view_advice_history</strong>, user:{{ current_user.username }}) で権限を判定しています。<br>
+    <code>permission peek = team_admin &amp; peek_enabled</code> &mdash; team_admin であり、かつ admin が機能を有効化している場合のみ許可されます。
+  </p>
+  <table>
+    <thead><tr><th>機能</th><th>SpiceDB 判定結果</th><th>操作</th></tr></thead>
+    <tbody>
+      <tr>
+        <td>Peek (チームメンバーの画面を閲覧)</td>
+        <td>
+          {% if team_admin_features.peek %}
+          <span class="status-tag granted">PERMITTED</span>
+          {% else %}
+          <span class="status-tag denied">DENIED (admin が未有効化)</span>
+          {% endif %}
+        </td>
+        <td>
+          {% if team_admin_features.peek %}
+          <button class="btn btn-success btn-sm" disabled>Peek 実行 (デモ)</button>
+          {% else %}
+          <button class="btn btn-sm" disabled style="opacity:0.4;">Peek 実行 (権限なし)</button>
+          {% endif %}
+        </td>
+      </tr>
+      <tr>
+        <td>アドバイス履歴閲覧 (view_advice_history)</td>
+        <td>
+          {% if team_admin_features.view_advice_history %}
+          <span class="status-tag granted">PERMITTED</span>
+          {% else %}
+          <span class="status-tag denied">DENIED (admin が未有効化)</span>
+          {% endif %}
+        </td>
+        <td>
+          {% if team_admin_features.view_advice_history %}
+          <button class="btn btn-success btn-sm" disabled>履歴閲覧 (デモ)</button>
+          {% else %}
+          <button class="btn btn-sm" disabled style="opacity:0.4;">履歴閲覧 (権限なし)</button>
+          {% endif %}
+        </td>
+      </tr>
+    </tbody>
+  </table>
+</div>
+
+<div class="section">
+  <div class="section-title">コンテンツ表示設定 (can_toggle)</div>
+  <p style="font-size:13px;color:var(--text-light);margin-bottom:12px;">
+    CheckPermission(content:X, <strong>can_toggle</strong>, user:{{ current_user.username }}) で権限を判定しています。<br>
+    公開許可されていないコンテンツは SpiceDB が自動的にフィルタするため、ここには表示されません。
+  </p>
+  {% if team_admin_content_list %}
+  <table>
+    <thead><tr><th>コンテンツ</th><th>説明</th><th>表示設定</th><th>操作</th></tr></thead>
+    <tbody>
+      {% for item in team_admin_content_list %}
+      <tr>
+        <td><strong>{{ item.content.title }}</strong></td>
+        <td style="color:var(--text-light);font-size:13px;">{{ item.content.description }}</td>
+        <td>
+          {% if item.visible %}<span class="status-tag visible">表示中</span>
+          {% else %}<span class="status-tag denied">非表示</span>{% endif %}
+        </td>
+        <td>
+          {% if item.visible %}
+          <form method="post" action="{% url 'hide_content' %}" style="display:inline;">
+            {% csrf_token %}
+            <input type="hidden" name="user" value="{{ current_user.username }}">
+            <input type="hidden" name="content_id" value="{{ item.content.id }}">
+            <button type="submit" class="btn btn-danger btn-sm">非表示にする</button>
+          </form>
+          {% else %}
+          <form method="post" action="{% url 'show_content' %}" style="display:inline;">
+            {% csrf_token %}
+            <input type="hidden" name="user" value="{{ current_user.username }}">
+            <input type="hidden" name="content_id" value="{{ item.content.id }}">
+            <button type="submit" class="btn btn-success btn-sm">表示する</button>
+          </form>
+          {% endif %}
+        </td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+  {% else %}
+  <div class="empty-state">
+    <p>公開許可済みのコンテンツがありません。<br>契約管理者がコンテンツを公開許可すると、ここに表示されます。</p>
+  </div>
+  {% endif %}
+</div>
+
+<div class="section">
+  <div class="section-title">メンバーに表示中のコンテンツ</div>
+  {% if member_visible_contents %}
+  <div class="card-grid">
+    {% for content in member_visible_contents %}
+    <div class="card"><h3>{{ content.title }}</h3><p>{{ content.description }}</p><span class="status-tag visible">表示中</span></div>
+    {% endfor %}
+  </div>
+  {% else %}
+  <div class="empty-state"><p>表示設定されたコンテンツはありません。</p></div>
+  {% endif %}
+</div>
+
+{% else %}
+<!-- ========== メンバービュー ========== -->
+<div class="section">
+  <div class="section-title">閲覧可能なコンテンツ (view)</div>
+  <p style="font-size:13px;color:var(--text-light);margin-bottom:12px;">
+    CheckPermission(content:X, <strong>view</strong>, user:{{ current_user.username }}) で権限を判定しています。
+  </p>
+  {% if viewable_contents %}
+  <div class="card-grid">
+    {% for content in viewable_contents %}
+    <div class="card"><h3>{{ content.title }}</h3><p>{{ content.description }}</p></div>
+    {% endfor %}
+  </div>
+  {% else %}
+  <div class="empty-state"><p>閲覧可能なコンテンツがありません。<br>チーム管理者がコンテンツを表示設定すると、ここに表示されます。</p></div>
+  {% endif %}
+</div>
+{% endif %}
+
+<!-- ========== パーミッションマトリクス (contract) ========== -->
+<div class="section">
+  <div class="section-title">パーミッションマトリクス: contract (publish_content / manage)</div>
+  <p style="font-size:13px;color:var(--text-light);margin-bottom:12px;">
+    contract リソースに対する CheckPermission の結果です。<code>publish_content</code> は契約管理者のみが持つ権限です。
+  </p>
+  <div style="overflow-x:auto;">
+  <table class="perm-matrix">
+    <thead>
+      <tr>
+        <th rowspan="2">ユーザー</th>
+        <th rowspan="2">ロール</th>
+        {% for ct in all_contracts %}
+        <th colspan="2" style="text-align:center;border-bottom:1px solid var(--border);">{{ ct.name }}</th>
+        {% endfor %}
+      </tr>
+      <tr>
+        {% for ct in all_contracts %}
+        <th style="text-align:center;font-size:11px;">publish</th>
+        <th style="text-align:center;font-size:11px;">manage</th>
+        {% endfor %}
+      </tr>
+    </thead>
+    <tbody>
+      {% for row in contract_permission_matrix %}
+      <tr {% if row.username == current_user.username %}style="background:#f5f5f5;font-weight:600;"{% endif %}>
+        <td>{{ row.display_name }}</td>
+        <td><span class="role-badge {{ row.role }}">{{ row.role_label }}</span></td>
+        {% for perm in row.permissions %}
+        <td class="{% if perm.publish_content %}allowed{% else %}denied{% endif %}">{% if perm.publish_content %}Y{% else %}N{% endif %}</td>
+        <td class="{% if perm.manage %}allowed{% else %}denied{% endif %}">{% if perm.manage %}Y{% else %}N{% endif %}</td>
+        {% endfor %}
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+  </div>
+</div>
+
+<!-- ========== パーミッションマトリクス (content) ========== -->
+<div class="section">
+  <div class="section-title">パーミッションマトリクス: content (can_toggle / view)</div>
+  <p style="font-size:13px;color:var(--text-light);margin-bottom:12px;">
+    content リソースに対する CheckPermission の結果です。<code>can_toggle</code> は team_admin のみ (admin は不可)、<code>view</code> は member のみが持ちます。
+  </p>
+  <div style="overflow-x:auto;">
+  <table class="perm-matrix">
+    <thead>
+      <tr>
+        <th rowspan="2">ユーザー</th>
+        <th rowspan="2">ロール</th>
+        {% for c in all_contents %}
+        <th colspan="2" style="text-align:center;border-bottom:1px solid var(--border);">{{ c.title }}</th>
+        {% endfor %}
+      </tr>
+      <tr>
+        {% for c in all_contents %}
+        <th style="text-align:center;font-size:11px;">toggle</th>
+        <th style="text-align:center;font-size:11px;">view</th>
+        {% endfor %}
+      </tr>
+    </thead>
+    <tbody>
+      {% for row in content_permission_matrix %}
+      <tr {% if row.username == current_user.username %}style="background:#f5f5f5;font-weight:600;"{% endif %}>
+        <td>{{ row.display_name }}</td>
+        <td><span class="role-badge {{ row.role }}">{{ row.role_label }}</span></td>
+        {% for perm in row.permissions %}
+        <td class="{% if perm.can_toggle %}allowed{% else %}denied{% endif %}">{% if perm.can_toggle %}Y{% else %}N{% endif %}</td>
+        <td class="{% if perm.view %}allowed{% else %}denied{% endif %}">{% if perm.view %}Y{% else %}N{% endif %}</td>
+        {% endfor %}
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+  </div>
+</div>
+
+<!-- ========== パーミッションマトリクス (team) ========== -->
+<div class="section">
+  <div class="section-title">パーミッションマトリクス: team (manage / configure_features / invite / peek / view_advice_history)</div>
+  <p style="font-size:13px;color:var(--text-light);margin-bottom:12px;">
+    team リソースに対する CheckPermission の結果です。<code>peek</code> と <code>view_advice_history</code> は intersection (<code>&amp;</code>) 演算子により、team_admin かつ機能有効時のみ PERMITTED になります。
+  </p>
+  <div style="overflow-x:auto;">
+  <table class="perm-matrix">
+    <thead>
+      <tr>
+        <th rowspan="2">ユーザー</th>
+        <th rowspan="2">ロール</th>
+        {% for t in all_teams %}
+        <th colspan="5" style="text-align:center;border-bottom:1px solid var(--border);">{{ t.name }}</th>
+        {% endfor %}
+      </tr>
+      <tr>
+        {% for t in all_teams %}
+        <th style="text-align:center;font-size:11px;">manage</th>
+        <th style="text-align:center;font-size:11px;">config</th>
+        <th style="text-align:center;font-size:11px;">invite</th>
+        <th style="text-align:center;font-size:11px;">peek</th>
+        <th style="text-align:center;font-size:11px;">advice</th>
+        {% endfor %}
+      </tr>
+    </thead>
+    <tbody>
+      {% for row in team_permission_matrix %}
+      <tr {% if row.username == current_user.username %}style="background:#f5f5f5;font-weight:600;"{% endif %}>
+        <td>{{ row.display_name }}</td>
+        <td><span class="role-badge {{ row.role }}">{{ row.role_label }}</span></td>
+        {% for perm in row.permissions %}
+        <td class="{% if perm.manage %}allowed{% else %}denied{% endif %}">{% if perm.manage %}Y{% else %}N{% endif %}</td>
+        <td class="{% if perm.configure_features %}allowed{% else %}denied{% endif %}">{% if perm.configure_features %}Y{% else %}N{% endif %}</td>
+        <td class="{% if perm.invite %}allowed{% else %}denied{% endif %}">{% if perm.invite %}Y{% else %}N{% endif %}</td>
+        <td class="{% if perm.peek %}allowed{% else %}denied{% endif %}">{% if perm.peek %}Y{% else %}N{% endif %}</td>
+        <td class="{% if perm.view_advice_history %}allowed{% else %}denied{% endif %}">{% if perm.view_advice_history %}Y{% else %}N{% endif %}</td>
+        {% endfor %}
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+  </div>
+</div>
+
+<!-- ========== SpiceDB タプル一覧 ========== -->
+<div class="section">
+  <div class="section-title">現在の SpiceDB タプル (Relationships)</div>
+  <table>
+    <thead>
+      <tr><th>Resource</th><th>Relation</th><th>Subject</th><th>種別</th></tr>
+    </thead>
+    <tbody>
+      {% for t in tuples %}
+      <tr>
+        <td><code>{{ t.resource }}</code></td>
+        <td><code>{{ t.relation }}</code></td>
+        <td><code>{{ t.subject }}</code></td>
+        <td>
+          {% if t.category == "grant" %}
+          <span class="status-tag granted">公開許可</span>
+          {% elif t.category == "visibility" %}
+          <span class="status-tag visible">表示設定</span>
+          {% elif t.category == "feature" %}
+          <span class="status-tag" style="background:#fff3e0;color:#e65100;">機能有効化</span>
+          {% else %}
+          <span class="status-tag" style="background:#f3e5f5;color:#6a1b9a;">基本構造</span>
+          {% endif %}
+        </td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</div>
+
+<!-- ========== スキーマ表示 ========== -->
+<div class="section">
+  <div class="section-title">SpiceDB スキーマ (schema.zed)</div>
+  <div class="spicedb-log">
+    <pre>{{ schema_text }}</pre>
+  </div>
+</div>
+
+{% endblock %}
